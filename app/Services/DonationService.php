@@ -17,13 +17,14 @@ class DonationService
      * @param int $userId
      * @param int $requestId
      * @param float $amount
+     * @param string|null $value
      * @param string|null $transactionId
      * @return Donation
      * @throws Exception
      */
-    public function processDonation(int $userId, int $requestId, float $amount, ?string $transactionId = null): Donation
+    public function processDonation(int $userId, int $requestId, float $amount, ?string $value = null, ?string $transactionId = null): Donation
     {
-        return DB::transaction(function () use ($userId, $requestId, $amount, $transactionId) {
+        return DB::transaction(function () use ($userId, $requestId, $amount, $value, $transactionId) {
             $request = DonationRequest::lockForUpdate()->findOrFail($requestId);
 
             if ($request->status === 'Completed') {
@@ -39,6 +40,7 @@ class DonationService
                 'user_id' => $userId,
                 'donation_case_id' => $requestId,
                 'amount' => $amount,
+                'value' => $value,
                 'transaction_id' => $transactionId ?? 'TXN-' . strtoupper(Str::random(10)),
                 'status' => 'Success', // Set by system after processing
             ]);

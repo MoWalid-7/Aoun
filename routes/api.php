@@ -10,31 +10,53 @@ use App\Http\Controllers\Api\SocialAuthController;
 use App\Http\Controllers\Api\DonationRequestController;
 use Illuminate\Support\Facades\Route;
 
-// Public Routes
-Route::post('/register', [AuthController::class, 'register']);
-Route::post('/login', [AuthController::class, 'login']);
+// Auth Routes
+Route::prefix('auth')->group(function () {
+    Route::post('/register', [AuthController::class, 'register']);
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+    Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 
-Route::get('/donation-requests', [DonationRequestController::class, 'index']);
-Route::get('/donation-requests/{id}', [DonationRequestController::class, 'show']);
+    // Social Auth عبر Browser/WebView (Redirect Flow)
+    Route::get('/{provider}/redirect', [SocialAuthController::class, 'redirectToProvider']);
+    Route::get('/{provider}/callback', [SocialAuthController::class, 'handleProviderCallback']);
+
+    // Social Auth عبر Native SDK في فلاتر (الطريقة الأحسن)
+    Route::post('/{provider}/verify-token', [SocialAuthController::class, 'verifyProviderToken']);
+});
+
+// Browsing Donation Cases (Public to Donors)
+Route::get('/cases', [DonationRequestController::class, 'index']);
+Route::get('/cases/{id}', [DonationRequestController::class, 'show']);
 
 // Protected Routes
 Route::middleware('auth:sanctum')->group(function () {
-    Route::post('/logout', [AuthController::class, 'logout']);
-    Route::get('/profile', [AuthController::class, 'profile']);
 
-    Route::post('/donate', [DonationController::class, 'store']);
-    // Route::post('/request-assistance', [DonationRequestController::class, 'requestAssistance']);
+    // Auth & Profile
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::get('/user/profile', [AuthController::class, 'profile']);
 
-    Route::post('/chat', [ChatController::class, 'sendMessage']);
-    Route::get('/chat/history', [ChatController::class, 'getHistory']);
+    // Process a Donation
+    Route::post('/donations', [DonationController::class, 'store']);
+
+    // Assistance Requests (Submitted by Foundations)
+    Route::post('/assistance-requests', [DonationRequestController::class, 'requestAssistance']);
+
+    // Review Assistance Requests (By Admins - to Approve/Reject)
+    Route::patch('/assistance-requests/{id}/review', [DonationRequestController::class, 'publish']);
+
+    // Direct Creation of Cases (By Foundations, if they don't need approval)
+    Route::post('/cases', [DonationRequestController::class, 'store']);
+
+    // AI Chatbot
+    Route::prefix('chatbot')->group(function () {
+        Route::post('/send', [ChatController::class, 'sendMessage']);
+        Route::get('/history', [ChatController::class, 'getHistory']);
+    });
 
     // AI Recommendations
     Route::prefix('ai')->group(function () {
-        Route::post('/recommend', [\App\Http\Controllers\Api\AiRecommendationController::class, 'recommend']);
-        Route::get('/recommendations/{donorId}', [\App\Http\Controllers\Api\AiRecommendationController::class, 'recommendations_Ai']);
+        Route::post('/recommendations/generate', [AiRecommendationController::class, 'recommend']);
+        Route::get('/recommendations', [AiRecommendationController::class, 'recommendations_Ai']);
     });
-
-    // Donation Request Management
-    Route::post('/donation-requests', [DonationRequestController::class, 'store']);
-    Route::post('/assistance-requests/{id}/publish', [DonationRequestController::class, 'publish']);
 });

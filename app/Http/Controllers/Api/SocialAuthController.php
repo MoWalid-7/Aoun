@@ -33,7 +33,37 @@ class SocialAuthController extends Controller
     }
 
     /**
-     * Obtain the user information from the provider.
+     * Endpoint to verify a token sent directly from the Flutter app's Native SDK (Recommended approach)
+     */
+    public function verifyProviderToken(Request $request, string $provider): JsonResponse
+    {
+        $request->validate([
+            'token' => 'required|string',
+        ]);
+
+        try {
+            // Verify the token with the provider (Google/Facebook) and get the user
+            $socialUser = Socialite::driver($provider)->stateless()->userFromToken($request->token);
+            $result = $this->authService->findOrCreateSocialUser($provider, $socialUser);
+
+            return response()->json([
+                'status' => 'success',
+                'data' => [
+                    'user' => new \App\Http\Resources\Api\UserResource($result['user']),
+                    'token' => $result['token']
+                ]
+            ]);
+        } catch (Exception $e) {
+            Log::error('Social Token Verification Error [' . $provider . ']: ' . $e->getMessage());
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Invalid token or verification failed: ' . $e->getMessage()
+            ], 401);
+        }
+    }
+
+    /**
+     * Obtain the user information from the provider (Redirect/Web View approach).
      *
      * @param Request $request
      * @param string $provider
@@ -46,17 +76,20 @@ class SocialAuthController extends Controller
 
             $result = $this->authService->findOrCreateSocialUser($provider, $socialUser);
 
-            if (!$request->wantsJson()) {
-                return view('auth.success', [
-                    'token' => $result['token'],
-                    'user' => $result['user']
+            if ($request->wantsJson()) {
+                return response()->json([
+                    'status' => 'success',
+                    'data' => [
+                        'user' => new \App\Http\Resources\Api\UserResource($result['user']),
+                        'token' => $result['token']
+                    ]
                 ]);
             }
 
-            return response()->json([
-                'status' => 'success',
-                'data' => $result
-            ]);
+            // بدلاً من عرض صفحة فيها التوكن, نقوم بتوجيه المستخدم عبر Deep Link لتطبيق فلاتر
+            // في فلاتر يجب استخدام package مثل uni_links او app_links لاستقبال التوكن
+            $deepLinkUrl = env('MOBILE_DEEP_LINK', 'aounapp://auth/success');
+            return redirect()->away($deepLinkUrl . '?token=' . $result['token']);
         } catch (Exception $e) {
             Log::error('Social Login Error [' . $provider . ']: ' . $e->getMessage(), [
                 'exception' => $e

@@ -71,15 +71,13 @@ class DonationRequestController extends Controller
             'description' => 'required|string',
             'target_amount' => 'required|numeric|min:1',
             'category' => 'required|in:medical,social,education,other',
-            'urgency' => 'required|in:Low,Medium,High',
+            'urgency' => 'nullable|in:Low,Medium,High',
             'location' => 'required|string',
-            'image' => 'nullable|image|max:5120',
+            'image' => 'required|image|max:5120',
         ]);
 
-        $imagePath = 'cases/default.jpg';
-        if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('cases', 'public');
-        }
+        // Save the uploaded image
+        $imagePath = $request->file('image')->store('cases', 'public');
 
         $donationRequest = DonationRequest::create([
             'title' => $validated['title'],
@@ -103,6 +101,60 @@ class DonationRequestController extends Controller
     }
 
     /**
+     * Submit a request for assistance (Internal, by Foundation).
+     * This creates a request without an ID parameter.
+     * 
+     * @param Request $request
+     * @return JsonResponse
+     */
+    public function requestAssistance(Request $request): JsonResponse
+    {
+        $foundation = $request->user()->foundation;
+
+        if (!$foundation) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Only foundations can request assistance.'
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'details' => 'required|string',
+            'target_amount' => 'required|numeric|min:1',
+            'category' => 'required|in:medical,social,education,other',
+            'urgency' => 'nullable|in:Low,Medium,High',
+            'location' => 'required|string',
+            'files.*' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
+        ]);
+
+        $filePaths = [];
+        if ($request->hasFile('files')) {
+            foreach ($request->file('files') as $file) {
+                $filePaths[] = $file->store('assistance', 'public');
+            }
+        }
+
+        $assistanceRequest = AssistanceRequest::create([
+            'foundation_id' => $foundation->id,
+            'title' => $validated['title'],
+            'details' => $validated['details'],
+            'target_amount' => $validated['target_amount'],
+            'category' => $validated['category'],
+            'urgency' => $validated['urgency'],
+            'location' => $validated['location'],
+            'file_paths' => $filePaths,
+            'status' => 'Pending',
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Assistance request submitted successfully.',
+            'data' => $assistanceRequest
+        ], 201);
+    }
+
+    /**
      * Publish an existing internal AssistanceRequest to a public DonationRequest.
      *
      * @param Request $request
@@ -122,32 +174,38 @@ class DonationRequestController extends Controller
         }
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
-            'target_amount' => 'required|numeric|min:1',
-            'category' => 'required|in:medical,social,education,other',
-            'urgency' => 'required|in:Low,Medium,High',
+            'status' => 'required|in:Approved,Rejected',
         ]);
 
-        $donationRequest = DonationRequest::create([
-            'title' => $validated['title'],
-            'description' => $assistance->details,
-            'target_amount' => $validated['target_amount'],
-            'donated_amount' => 0,
-            'remaining_amount' => $validated['target_amount'],
-            'status' => 'Active',
-            'category' => $validated['category'],
-            'urgency' => $validated['urgency'],
-            'location' => $assistance->foundation->location,
-            'image_path' => !empty($assistance->file_paths) ? $assistance->file_paths[0] : 'cases/default.jpg',
-            'foundation_id' => $assistance->foundation_id,
-        ]);
+        if ($validated['status'] === 'Approved') {
+            $donationRequest = DonationRequest::create([
+                'title' => $assistance->title,
+                'description' => $assistance->details,
+                'target_amount' => $assistance->target_amount,
+                'donated_amount' => 0,
+                'remaining_amount' => $assistance->target_amount,
+                'status' => 'Active',
+                'category' => $assistance->category,
+                'urgency' => $assistance->urgency,
+                'location' => $assistance->location,
+                'image_path' => !empty($assistance->file_paths) ? $assistance->file_paths[0] : 'cases/default.jpg',
+                'foundation_id' => $assistance->foundation_id,
+            ]);
 
-        $assistance->update(['status' => 'Approved']);
+            $assistance->update(['status' => 'Approved']);
 
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Assistance request published as a donation request.',
-            'data' => new DonationRequestResource($donationRequest->load('foundation'))
-        ], 201);
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Assistance request approved and published as a donation request.',
+                'data' => new DonationRequestResource($donationRequest->load('foundation'))
+            ], 201);
+        } else {
+            $assistance->update(['status' => 'Rejected']);
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Assistance request has been rejected.',
+            ], 200);
+        }
     }
 }

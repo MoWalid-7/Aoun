@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['foundation_id', 'details', 'file_paths', 'status'])]
+#[Fillable(['foundation_id', 'title', 'details', 'target_amount', 'category', 'urgency', 'location', 'file_paths', 'status'])]
 class AssistanceRequest extends Model
 {
     /**

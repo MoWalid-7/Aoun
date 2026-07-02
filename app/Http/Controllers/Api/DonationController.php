@@ -29,6 +29,7 @@ class DonationController extends Controller
         $request->validate([
             'donation_request_id' => 'required|exists:donation_cases,id',
             'amount' => 'required|numeric|min:1',
+            'value' => 'nullable|string|max:255',
             'transaction_id' => 'nullable|string|unique:donations,transaction_id',
         ]);
 
@@ -37,6 +38,7 @@ class DonationController extends Controller
                 $request->user()->id,
                 $request->donation_request_id,
                 $request->amount,
+                $request->value,
                 $request->transaction_id
             );
 

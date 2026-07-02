@@ -31,10 +31,8 @@ class RegisterRequest extends FormRequest
             'preferred_donation' => ['nullable', 'string', 'max:255'],
 
             // Foundation specific fields
-            'foundation.name' => ['required_if:role,foundation_admin', 'string', 'max:255'],
-            'foundation.type' => ['required_if:role,foundation_admin', 'string', 'max:255'],
-            'foundation.phone' => ['required_if:role,foundation_admin', 'string', 'max:20'],
-            'foundation.location' => ['required_if:role,foundation_admin', 'string', 'max:255'],
+            'type' => ['required_if:role,foundation_admin', 'string', 'in:medical,social,educational,other'],
+            'location' => ['required_if:role,foundation_admin', 'string', 'max:255'],
         ];
     }
 }

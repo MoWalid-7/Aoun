@@ -14,8 +14,13 @@ return new class extends Migration
         Schema::create('assistance_requests', function (Blueprint $table) {
             $table->id();
             $table->foreignId('foundation_id')->constrained()->onDelete('cascade');
-            $table->text('details');
-            $table->json('file_paths'); // medical reports/ID
+            $table->string('title');
+            $table->text('details'); // used as description
+            $table->decimal('target_amount', 10, 2);
+            $table->enum('category', ['medical', 'social', 'education', 'other']);
+            $table->enum('urgency', ['Low', 'Medium', 'High']);
+            $table->string('location');
+            $table->json('file_paths')->nullable(); // medical reports/ID
             $table->enum('status', ['Pending', 'Approved', 'Rejected'])->default('Pending');
             $table->timestamps();
         });

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Donor;
 use App\Models\DonationRequest;
+use App\Http\Resources\Api\DonationRequestResource;
 use App\Services\AiService;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -28,11 +29,10 @@ class AiRecommendationController extends Controller
     public function recommend(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'donor_id' => 'required|exists:users,id',
             'max_results' => 'sometimes|integer|min:1|max:10'
         ]);
 
-        $donor = Donor::find($validated['donor_id']);
+        $donor = Donor::find($request->user()->id);
 
         if (!$donor) {
             return response()->json([
@@ -46,7 +46,8 @@ class AiRecommendationController extends Controller
         if ($cases->isEmpty()) {
             return response()->json([
                 'status' => 'success',
-                'recommendations' => []
+                'recommendations' => [],
+                'debug_info' => 'No cases found with status Active in database. Please add cases.'
             ]);
         }
 
@@ -59,7 +60,8 @@ class AiRecommendationController extends Controller
 
             return response()->json([
                 'status' => 'success',
-                'recommendations' => $recommendedCases
+                'recommendations' => DonationRequestResource::collection($recommendedCases),
+                'debug_info' => 'AI Recommendations generated. Number of matching cases: ' . $recommendedCases->count()
             ]);
         } catch (Exception $e) {
             return response()->json([
@@ -72,12 +74,12 @@ class AiRecommendationController extends Controller
     /**
      * Fallback/Heuristic recommendations based on matching attributes.
      *
-     * @param int $donorId
+     * @param Request $request
      * @return JsonResponse
      */
-    public function recommendations_Ai($donorId): JsonResponse
+    public function recommendations_Ai(Request $request): JsonResponse
     {
-        $donor = Donor::find($donorId);
+        $donor = Donor::find($request->user()->id);
 
         if (!$donor) {
             return response()->json([

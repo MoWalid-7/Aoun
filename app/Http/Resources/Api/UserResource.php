@@ -14,13 +14,21 @@ class UserResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        return [
-            'id' => $this->id,
+        $data = [
             'name' => $this->name,
             'email' => $this->email,
+            'phone' => $this->phone,
             'role' => $this->role,
-            'foundation' => new FoundationResource($this->whenLoaded('foundation')),
-            'created_at' => $this->created_at,
+            'preferred_donation' => $this->preferred_donation,
         ];
+
+        if ($this->role === 'foundation_admin' && $this->relationLoaded('foundation') && $this->foundation) {
+            $data['foundation_id'] = $this->foundation->id;
+            $data['type'] = $this->foundation->type;
+            $data['location'] = $this->foundation->location;
+            $data['is_verified'] = (bool) $this->foundation->is_verified;
+        }
+
+        return $data;
     }
 }

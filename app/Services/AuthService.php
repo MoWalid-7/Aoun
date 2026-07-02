@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Models\Foundation;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
+use App\Mail\ForgotPasswordOtpMail;
 use Exception;
 
 class AuthService
@@ -27,10 +29,17 @@ class AuthService
                 'password' => Hash::make($data['password']),
                 'role' => $data['role'], // donor, foundation_admin
                 'preferred_donation' => $data['preferred_donation'] ?? null,
+                'location' => $data['location'] ?? null,
             ]);
 
-            if ($data['role'] === 'foundation_admin' && isset($data['foundation'])) {
-                Foundation::create(array_merge($data['foundation'], ['user_id' => $user->id]));
+            if ($data['role'] === 'foundation_admin') {
+                Foundation::create([
+                    'user_id' => $user->id,
+                    'name' => $data['name'],
+                    'type' => $data['type'],
+                    'phone' => $data['phone'],
+                    'location' => $data['location'],
+                ]);
             }
 
             $token = $user->createToken('auth_token')->plainTextToken;
@@ -103,5 +112,76 @@ class AuthService
             'user' => $user->load('foundation'),
             'token' => $token,
         ];
+    }
+
+    /**
+     * Send a password reset OTP to the user's email.
+     *
+     * @param string $email
+     * @return void
+     * @throws Exception
+     */
+    public function sendResetOtp(string $email): void
+    {
+        $user = User::where('email', $email)->first();
+
+        if (!$user) {
+            throw new Exception("User with this email does not exist.");
+        }
+
+        // Generate 6-digit OTP
+        $otp = (string) random_int(100000, 999999);
+
+        // Save to password_reset_tokens table
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $email],
+            [
+                'token' => Hash::make($otp),
+                'created_at' => now()
+            ]
+        );
+
+        // Send Email
+        Mail::to($email)->send(new ForgotPasswordOtpMail($otp));
+    }
+
+    /**
+     * Reset the user's password using the OTP.
+     *
+     * @param string $email
+     * @param string $otp
+     * @param string $password
+     * @return void
+     * @throws Exception
+     */
+    public function resetPassword(string $email, string $otp, string $password): void
+    {
+        $resetRecord = DB::table('password_reset_tokens')->where('email', $email)->first();
+
+        if (!$resetRecord) {
+            throw new Exception("Invalid or expired OTP.");
+        }
+
+        if (!Hash::check($otp, $resetRecord->token)) {
+            throw new Exception("Invalid OTP.");
+        }
+
+        // Check expiration (15 minutes)
+        if (now()->diffInMinutes($resetRecord->created_at) > 15) {
+            DB::table('password_reset_tokens')->where('email', $email)->delete();
+            throw new Exception("OTP has expired.");
+        }
+
+        $user = User::where('email', $email)->first();
+        if (!$user) {
+            throw new Exception("User not found.");
+        }
+
+        // Update password
+        $user->password = Hash::make($password);
+        $user->save();
+
+        // Delete the token
+        DB::table('password_reset_tokens')->where('email', $email)->delete();
     }
 }
